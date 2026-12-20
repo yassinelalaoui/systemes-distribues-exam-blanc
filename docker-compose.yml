@@ -5,12 +5,12 @@ x-business: &business
     args:
       MODULE: business
   depends_on:
-    - mysql
-    - axon
-    - kafka
-    - discovery
-    - config
-    - keycloak
+    mysql: {condition: service_started}
+    axon: {condition: service_started}
+    kafka-init: {condition: service_completed_successfully}
+    discovery: {condition: service_started}
+    config: {condition: service_started}
+    keycloak: {condition: service_started}
   restart: on-failure
 x-env: &env
   EUREKA_URL: http://discovery:8761/eureka/
@@ -55,6 +55,14 @@ services:
       KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
     volumes:
       - kafka-data:/tmp/kraft-combined-logs
+  kafka-init:
+    image: apache/kafka:3.8.0
+    depends_on: [kafka]
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - |
+        until /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --list >/dev/null 2>&1; do sleep 5; done
+        /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists --topic orders-created --partitions 1 --replication-factor 1
   keycloak:
     image: quay.io/keycloak/keycloak:26.0
     command: start-dev --import-realm
