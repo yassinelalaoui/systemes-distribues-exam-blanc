@@ -128,3 +128,5 @@ mvn -B package
 ```
 
 Les tests de l’agrégat couvrent la création, l’activation et le refus d’une expédition prématurée. Pour une démonstration, créer un client et une catégorie, puis un produit lié à la catégorie et enfin une commande liée au client et au produit. Consulter les fenêtres analytiques après la création.
+
+L’image Axon Server "latest" utilisée pour la démonstration peut nécessiter une licence après sa période d’évaluation. Vérifier les conditions Axoniq avant un déploiement durable.
