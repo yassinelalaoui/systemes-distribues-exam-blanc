@@ -1,0 +1,121 @@
+name: sd-exam-blanc
+x-business: &business
+  build:
+    context: .
+    args:
+      MODULE: business
+  depends_on:
+    - mysql
+    - axon
+    - kafka
+    - discovery
+    - config
+    - keycloak
+  restart: on-failure
+x-env: &env
+  EUREKA_URL: http://discovery:8761/eureka/
+  CONFIG_URL: http://config:8888
+  AXON_SERVER: axon:8124
+  KAFKA_BOOTSTRAP: kafka:9092
+  DB_USER: sd
+  DB_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD in .env}
+  JWT_ISSUER: http://localhost:18180/realms/glsid
+  JWT_JWKS: http://keycloak:8080/realms/glsid/protocol/openid-connect/certs
+  PORT: 8080
+services:
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD in .env}
+      MYSQL_USER: sd
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD in .env}
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./infra/mysql.sql:/docker-entrypoint-initdb.d/01-databases.sql:ro
+  axon:
+    image: axoniq/axonserver:latest
+    environment:
+      AXONIQ_AXONSERVER_STANDALONE: "true"
+    volumes:
+      - axon-data:/axonserver/data
+      - axon-events:/axonserver/events
+  kafka:
+    image: apache/kafka:3.8.0
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+    volumes:
+      - kafka-data:/tmp/kraft-combined-logs
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.0
+    command: start-dev --import-realm
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?Set KEYCLOAK_ADMIN_PASSWORD in .env}
+      KC_HOSTNAME: http://localhost:18180
+    ports: ["18180:8080"]
+    volumes:
+      - ./infra/glsid-realm.json:/opt/keycloak/data/import/glsid-realm.json:ro
+  discovery:
+    build: {context: ., args: {MODULE: discovery}}
+    ports: ["18761:8761"]
+    restart: on-failure
+  config:
+    build: {context: ., args: {MODULE: config}}
+    ports: ["18888:8888"]
+    restart: on-failure
+  customer:
+    <<: *business
+    environment:
+      <<: *env
+      SERVICE_NAME: customer
+      SERVICE_ROLE: customer
+      DB_URL: jdbc:mysql://mysql:3306/customer?allowPublicKeyRetrieval=true&useSSL=false
+  inventory:
+    <<: *business
+    environment:
+      <<: *env
+      SERVICE_NAME: inventory
+      SERVICE_ROLE: inventory
+      DB_URL: jdbc:mysql://mysql:3306/inventory?allowPublicKeyRetrieval=true&useSSL=false
+  order:
+    <<: *business
+    environment:
+      <<: *env
+      SERVICE_NAME: order
+      SERVICE_ROLE: order
+      DB_URL: jdbc:mysql://mysql:3306/orders?allowPublicKeyRetrieval=true&useSSL=false
+  analytics:
+    <<: *business
+    environment:
+      <<: *env
+      SERVICE_NAME: analytics
+      SERVICE_ROLE: analytics
+      DB_URL: jdbc:mysql://mysql:3306/analytics?allowPublicKeyRetrieval=true&useSSL=false
+  gateway:
+    build: {context: ., args: {MODULE: gateway}}
+    environment:
+      EUREKA_URL: http://discovery:8761/eureka/
+      CONFIG_URL: http://config:8888
+      JWT_ISSUER: http://localhost:18180/realms/glsid
+      JWT_JWKS: http://keycloak:8080/realms/glsid/protocol/openid-connect/certs
+    depends_on: [discovery, config]
+    ports: ["18000:8080"]
+    restart: on-failure
+  frontend:
+    build: ./frontend
+    ports: ["18080:80"]
+    depends_on: [gateway, keycloak]
+volumes:
+  mysql-data:
+  axon-data:
+  axon-events:
+  kafka-data:

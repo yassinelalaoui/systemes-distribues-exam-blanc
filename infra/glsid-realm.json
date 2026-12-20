@@ -1,0 +1,13 @@
+{
+  "realm": "glsid",
+  "enabled": true,
+  "clients": [{
+    "clientId": "orders-ui",
+    "enabled": true,
+    "publicClient": true,
+    "standardFlowEnabled": true,
+    "redirectUris": ["http://localhost:18080/*"],
+    "webOrigins": ["http://localhost:18080"],
+    "attributes": {"pkce.code.challenge.method": "S256"}
+  }]
+}
