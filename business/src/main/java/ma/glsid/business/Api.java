@@ -13,9 +13,10 @@ import org.springframework.web.server.ResponseStatusException;
 public class Api {
     private final CommandGateway commands;
     private final Views views;
+    private final References references;
     private final String role;
-    public Api(CommandGateway commands, Views views, @Value("${service.role:customer}") String role) {
-        this.commands=commands; this.views=views; this.role=role;
+    public Api(CommandGateway commands, Views views, References references, @Value("${service.role:customer}") String role) {
+        this.commands=commands; this.views=views; this.references=references; this.role=role;
     }
     private void check(String kind) {
         if (!(role.equals(kind) || role.equals("inventory") && kind.equals("category"))
@@ -46,6 +47,7 @@ public class Api {
             }
             case "order" -> {
                 required(data,"customerId","dateLivraison","adresseLivraison","lignes");
+                references.get("customer",data.get("customerId").toString());
                 if (!(data.get("lignes") instanceof List<?> lines) || lines.isEmpty()) bad("Lignes requises");
                 BigDecimal total=BigDecimal.ZERO;
                 List<Map<String,Object>> normalized=new ArrayList<>();
@@ -53,7 +55,11 @@ public class Api {
                     if (!(raw instanceof Map<?,?>)) bad("Ligne invalide");
                     Map<String,Object> line=new LinkedHashMap<>((Map<String,Object>)raw);
                     required(line,"productId");
+                    Map<String,Object> product=references.get("inventory",line.get("productId").toString());
+                    if (!"DISPONIBLE".equals(product.get("etat"))) bad("Produit indisponible");
+                    line.put("prixUnitaire",product.get("prix"));
                     BigDecimal qty=number(line,"quantite",true), price=number(line,"prixUnitaire",false);
+                    if (qty.compareTo(number(product,"quantite",true))>0) bad("Stock insuffisant");
                     if (qty.signum() <= 0) bad("Quantité positive requise");
                     BigDecimal discount=number(line,"remise",false);
                     if (discount.compareTo(BigDecimal.valueOf(100))>0) bad("Remise supérieure à 100");
@@ -73,8 +79,29 @@ public class Api {
     @PatchMapping("/order/{id}")
     public Map<String,Object> status(@PathVariable String id,@RequestBody Map<String,Object> body) {
         check("order"); required(body,"status");
+        if (views.find(id,"order").isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         try { commands.sendAndWait(new Domain.Change(id,Map.of("status",body.get("status")))); }
         catch (RuntimeException e) { throw new ResponseStatusException(HttpStatus.CONFLICT,"Transition impossible",e); }
+        return Map.of("id",id);
+    }
+    @PatchMapping("/{kind}/{id}")
+    public Map<String,Object> update(@PathVariable String kind,@PathVariable String id,@RequestBody Map<String,Object> body) {
+        check(kind);
+        if (kind.equals("order")) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        if (views.find(id,kind).isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        Set<String> allowed=switch(kind) {
+            case "customer" -> Set.of("nom","adresse","email","telephone");
+            case "category" -> Set.of("nom","description");
+            case "inventory" -> Set.of("nom","categoryId","prix","quantite","etat");
+            default -> Set.of();
+        };
+        if (body.isEmpty() || !allowed.containsAll(body.keySet())) bad("Champs invalides");
+        body.forEach((key,value)-> { if (value==null || value.toString().isBlank()) bad("Valeur vide"); });
+        if (body.containsKey("prix")) number(body,"prix",false);
+        if (body.containsKey("quantite")) number(body,"quantite",true);
+        if (body.containsKey("etat") && !Set.of("DISPONIBLE","RUPTURE","PRODUCTION","ABANDON").contains(body.get("etat"))) bad("État invalide");
+        if (body.containsKey("categoryId") && views.find(body.get("categoryId").toString(),"category").isEmpty()) bad("Catégorie inconnue");
+        commands.sendAndWait(new Domain.Change(id,body));
         return Map.of("id",id);
     }
     private static void required(Map<String,Object> data,String... names) {

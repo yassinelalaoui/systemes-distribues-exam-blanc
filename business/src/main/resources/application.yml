@@ -24,6 +24,10 @@ spring:
         default.key.serde: org.apache.kafka.common.serialization.Serdes$StringSerde
         default.value.serde: org.apache.kafka.common.serialization.Serdes$StringSerde
 axon:
+  serializer:
+    general: jackson
+    events: jackson
+    messages: jackson
   axonserver:
     servers: ${AXON_SERVER:localhost:8124}
 service:
