@@ -1,0 +1,37 @@
+spring:
+  application:
+    name: ${SERVICE_NAME:customer}
+  config:
+    import: optional:configserver:${CONFIG_URL:http://localhost:8888}
+  datasource:
+    url: ${DB_URL:jdbc:h2:mem:views;DB_CLOSE_DELAY=-1}
+    username: ${DB_USER:sa}
+    password: ${DB_PASSWORD:}
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${JWT_ISSUER:http://localhost:8180/realms/glsid}
+          jwk-set-uri: ${JWT_JWKS:http://localhost:8180/realms/glsid/protocol/openid-connect/certs}
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP:localhost:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+    streams:
+      application-id: sd-exam-analytics
+      properties:
+        default.key.serde: org.apache.kafka.common.serialization.Serdes$StringSerde
+        default.value.serde: org.apache.kafka.common.serialization.Serdes$StringSerde
+axon:
+  axonserver:
+    servers: ${AXON_SERVER:localhost:8124}
+service:
+  role: ${SERVICE_ROLE:customer}
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka/}
+    enabled: ${EUREKA_ENABLED:true}
+server:
+  port: ${PORT:8081}

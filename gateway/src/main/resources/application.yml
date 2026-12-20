@@ -1,0 +1,32 @@
+spring:
+  application:
+    name: gateway
+  config:
+    import: optional:configserver:${CONFIG_URL:http://localhost:8888}
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${JWT_ISSUER:http://localhost:8180/realms/glsid}
+          jwk-set-uri: ${JWT_JWKS:http://localhost:8180/realms/glsid/protocol/openid-connect/certs}
+  cloud:
+    gateway:
+      routes:
+        - id: customer
+          uri: lb://CUSTOMER
+          predicates: [Path=/api/customer/**]
+        - id: inventory
+          uri: lb://INVENTORY
+          predicates: [Path=/api/inventory/**,/api/category/**]
+        - id: order
+          uri: lb://ORDER
+          predicates: [Path=/api/order/**]
+        - id: analytics
+          uri: lb://ANALYTICS
+          predicates: [Path=/api/analytics/**]
+server:
+  port: 8080
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka/}
